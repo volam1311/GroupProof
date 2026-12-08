@@ -38,6 +38,36 @@ npm run dev
 
 Vite proxies `/api` to the backend, so the session cookie stays on one origin.
 
+## Deploy to Vercel
+
+`vercel.json` deploys both halves as one project: the React build is served as static files and FastAPI runs as a Python function at `/api` (`api/index.py`), so the session cookie stays on one domain. Vercel installs the Python packages from `requirements.txt`, which is exported from `backend/uv.lock`; regenerate it after changing dependencies:
+
+```sh
+cd backend && uv export --no-dev --no-hashes --no-header --format requirements-txt -o ../requirements.txt
+```
+
+1. Create a hosted PostgreSQL database (for example Neon or Supabase) and run the migrations against it from your machine, using the direct (non-pooled) connection string:
+
+   ```sh
+   cd backend && GROUPPROOF_DATABASE_URL=<direct url> uv run alembic upgrade head
+   ```
+
+2. Import the repository in Vercel with the project root left as the repository root, and set these environment variables:
+
+   | Variable | Value |
+   |---|---|
+   | `GROUPPROOF_DATABASE_URL` | The pooled connection string; `postgres://` URLs are accepted |
+   | `GROUPPROOF_SECRET_KEY` | A long random string |
+   | `GROUPPROOF_ENCRYPTION_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+   | `GROUPPROOF_SERVERLESS` | `true` |
+   | `GROUPPROOF_COOKIE_SECURE` | `true` |
+   | `GROUPPROOF_PUBLIC_BASE_URL` | `https://<your-app>.vercel.app` |
+   | `GROUPPROOF_FRONTEND_ORIGIN` | `https://<your-app>.vercel.app` |
+
+3. Deploy. Webhook payload URLs shown in the app will use the public base URL, so no tunnel is needed.
+
+With `GROUPPROOF_SERVERLESS=true`, webhook deliveries are applied before GitHub gets its reply (functions stop once they respond) and database connections are not pooled between invocations. Keep the encryption key fixed once set: changing it makes stored tokens and webhook secrets unreadable. The rate limiter keeps its counts in memory, so on Vercel it only limits requests that reach the same function instance.
+
 ## Connect a GitHub repository
 
 1. In the app, open Team and repository. The project owner enters `owner/name`, reads what is collected, and confirms the team agreed.
