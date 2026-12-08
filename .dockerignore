@@ -1,0 +1,8 @@
+.git
+.vercel
+**/__pycache__
+**/.env
+backend/.venv
+backend/tests
+frontend/node_modules
+frontend/dist

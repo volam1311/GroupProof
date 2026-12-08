@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -14,6 +15,7 @@ from app.schemas import IntegrationOut
 from app.security import decrypt
 
 log = logging.getLogger(__name__)
+_process_lock = threading.Lock()
 
 PR_ACTIONS = {"opened", "edited", "reopened", "closed", "synchronize", "ready_for_review", "converted_to_draft"}
 ISSUE_ACTIONS = {"opened", "edited", "reopened", "closed"}
@@ -98,8 +100,14 @@ def process_pending(integration_id: int) -> None:
 
     Runs after the webhook response with its own session. The integration row lock serialises
     workers, so two deliveries for the same pull request never interleave; whichever worker gets
-    the lock drains the queue and the others find nothing left to do.
+    the lock drains the queue and the others find nothing left to do. SQLite ignores row locks,
+    so a process-wide lock gives the same ordering for single-process deployments.
     """
+    with _process_lock:
+        _process_pending(integration_id)
+
+
+def _process_pending(integration_id: int) -> None:
     db = db_module.SessionLocal()
     try:
         integration = db.scalar(

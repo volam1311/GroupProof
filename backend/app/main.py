@@ -1,7 +1,9 @@
 import logging
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -41,7 +43,26 @@ def create_app() -> FastAPI:
             database = "unreachable"
         return {"status": "ok", "database": database}
 
+    if settings.frontend_dist:
+        _serve_frontend(app, Path(settings.frontend_dist).resolve())
+
     return app
+
+
+def _serve_frontend(app: FastAPI, dist: Path) -> None:
+    index = dist / "index.html"
+    if not index.is_file():
+        raise RuntimeError(f"GROUPPROOF_FRONTEND_DIST has no index.html: {dist}")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
+        file = (dist / path).resolve()
+        if path and file.is_file() and file.is_relative_to(dist):
+            return FileResponse(file)
+        # Client-side routes such as /projects/1/settle all load the app shell.
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 app = create_app()

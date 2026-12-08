@@ -41,7 +41,7 @@ class Base(DeclarativeBase):
 def make_engine(url: str):
     kwargs = {}
     if url.startswith("sqlite"):
-        kwargs["connect_args"] = {"check_same_thread": False}
+        kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
     if get_settings().serverless:
         kwargs["poolclass"] = NullPool
         if url.startswith("postgresql+psycopg"):

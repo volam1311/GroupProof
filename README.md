@@ -38,6 +38,25 @@ npm run dev
 
 Vite proxies `/api` to the backend, so the session cookie stays on one origin.
 
+## Deploy to Render
+
+`render.yaml` deploys one Docker web service from the root `Dockerfile`. The image builds the frontend and the backend serves it (`GROUPPROOF_FRONTEND_DIST`), so the app and API share one address. Data is kept in SQLite on a 1 GB persistent disk mounted at `/var/data`; migrations run each time the service starts.
+
+1. In Render, choose New, then Blueprint, and select this repository.
+2. Apply the blueprint. Render generates `GROUPPROOF_SECRET_KEY`; the public address comes from Render's `RENDER_EXTERNAL_URL`, so webhook URLs shown in the app are already correct.
+
+Persistent disks need a paid instance (`plan: starter`). To run on the free plan instead, remove the `disk` block, set `plan: free`, and point `GROUPPROOF_DATABASE_URL` at `sqlite:////tmp/groupproof.db`; data is then wiped on every restart, redeploy, or sleep. Keep `GROUPPROOF_SECRET_KEY` unchanged once set, because stored GitHub tokens and webhook secrets are encrypted with a key derived from it.
+
+To try the same image locally:
+
+```sh
+docker build -t groupproof .
+docker run -p 8000:8000 -v groupproof-data:/var/data \
+  -e GROUPPROOF_DATABASE_URL=sqlite:////var/data/groupproof.db \
+  -e GROUPPROOF_SECRET_KEY=change-me -e GROUPPROOF_PUBLIC_BASE_URL=http://localhost:8000 \
+  -e GROUPPROOF_FRONTEND_ORIGIN=http://localhost:8000 groupproof
+```
+
 ## Deploy to Vercel
 
 `vercel.json` deploys both halves as one project: the React build is served as static files and FastAPI runs as a Python function at `/api` (`api/index.py`), so the session cookie stays on one domain. Vercel installs the Python packages from `requirements.txt`, which is exported from `backend/uv.lock`; regenerate it after changing dependencies:

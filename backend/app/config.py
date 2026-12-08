@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,8 +11,17 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-in-production"
     # Fernet key for encrypting GitHub tokens at rest. Generated from secret_key when empty.
     encryption_key: str = ""
-    public_base_url: str = "http://localhost:8000"
-    frontend_origin: str = "http://localhost:5173"
+    # Render sets RENDER_EXTERNAL_URL, which is the right value for both when the backend serves the frontend.
+    public_base_url: str = Field(
+        "http://localhost:8000",
+        validation_alias=AliasChoices("GROUPPROOF_PUBLIC_BASE_URL", "RENDER_EXTERNAL_URL"),
+    )
+    frontend_origin: str = Field(
+        "http://localhost:5173",
+        validation_alias=AliasChoices("GROUPPROOF_FRONTEND_ORIGIN", "RENDER_EXTERNAL_URL"),
+    )
+    # Built frontend to serve from the backend, for single-service hosting. Empty means Vite serves it.
+    frontend_dist: str = ""
     cookie_secure: bool = False
     session_hours: int = 24 * 14
     invite_days: int = 14
