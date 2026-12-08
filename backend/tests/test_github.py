@@ -53,6 +53,17 @@ def test_connect_requires_consent_and_owner(team):
     assert "webhook_secret" not in seen
 
 
+def test_repository_can_be_pasted_as_a_link_and_a_bare_name_is_explained(team):
+    pid = team["pid"]
+    bare = team["alex"].post(
+        f"/api/projects/{pid}/github", json={"repo_full_name": "PersonalityQuest", "consent": True}
+    )
+    assert bare.status_code == 422
+    assert bare.json()["detail"][0]["msg"].startswith("Enter the repository as owner/name")
+    integration = connect_repo(team["alex"], pid, repo=" https://github.com/campusbite/web.git/ ")
+    assert integration["repo_full_name"] == "campusbite/web"
+
+
 def test_bad_signature_is_rejected(team):
     integration = connect_repo(team["alex"], team["pid"])
     pr = samples.pull_request(REPO, 1, "Schema", "minh-n")
