@@ -105,6 +105,47 @@ def test_review_and_co_author_trailer_add_people_without_changing_actor(team):
     assert record.who_else_state == "not_applicable"  # still open, not merged
 
 
+def test_out_of_order_deliveries_never_move_a_record_backwards(team):
+    integration = connect_repo(team["alex"], team["pid"])
+    opened = samples.pull_request(REPO, 50, "Orders API", "alexdev")
+    merged = samples.pull_request(REPO, 50, "Orders API", "alexdev", state="closed", merged=True)
+    send_webhook(team["alex"], integration, "pull_request", samples.pull_request_event(REPO, "closed", merged))
+    send_webhook(team["alex"], integration, "pull_request", samples.pull_request_event(REPO, "opened", opened))
+    # A review submitted before the merge but delivered after it still names the reviewer.
+    send_webhook(team["alex"], integration, "pull_request_review", samples.review_event(REPO, opened, "sarahk"))
+
+    issue_closed = samples.issue(REPO, 9, "Flaky test", "alexdev", state="closed")
+    issue_open = samples.issue(REPO, 9, "Flaky test", "alexdev")
+    send_webhook(team["alex"], integration, "issues", samples.issue_event(REPO, "closed", issue_closed, "alexdev"))
+    send_webhook(team["alex"], integration, "issues", samples.issue_event(REPO, "opened", issue_open, "alexdev"))
+
+    pr_record, issue_record = records(team["pid"])
+    assert pr_record.evidence_type == "pull_request_merged"
+    assert pr_record.who_else_state == "open"
+    assert contributor_bases(pr_record) == {("Alex", "actor"), ("Sarah", "reviewer")}
+    assert issue_record.evidence_type == "issue_closed"
+
+
+def test_pending_deliveries_are_applied_in_received_order(team):
+    from app.github.service import process_pending
+
+    integration = connect_repo(team["alex"], team["pid"])
+    opened = samples.issue(REPO, 4, "Docs", "alexdev")
+    closed = samples.issue(REPO, 4, "Docs", "alexdev", state="closed")
+    with SessionLocal() as db:
+        for n, (action, issue) in enumerate((("opened", opened), ("closed", closed))):
+            db.add(WebhookDelivery(
+                delivery_id=f"queued-{n}", integration_id=integration["id"], event="issues", action=action,
+                payload=samples.issue_event(REPO, action, issue, "alexdev"),
+            ))
+        db.commit()
+    process_pending(integration["id"])
+    [record] = records(team["pid"])
+    assert record.evidence_type == "issue_closed"
+    with SessionLocal() as db:
+        assert {d.status for d in db.scalars(select(WebhookDelivery)).all()} == {"processed"}
+
+
 def test_unmatched_login_is_picked_up_when_member_sets_it(client_factory):
     alex, james = client_factory("Alex"), client_factory("James")
     pid = create_project(alex)["id"]

@@ -71,6 +71,13 @@ def _get_or_new(db: Session, integration: Integration, source_id: str) -> tuple[
     return record, True
 
 
+def _is_stale(record: EvidenceRecord, obj: dict) -> bool:
+    """GitHub does not guarantee delivery order; never let an older copy overwrite a newer one."""
+    incoming = parse_time(obj.get("updated_at"))
+    stored = parse_time((record.meta or {}).get("source_updated_at"))
+    return bool(incoming and stored and incoming < stored)
+
+
 def _settle_question(record: EvidenceRecord, finished: bool) -> None:
     """Merge or close is the moment to ask "who else should be on this?"."""
     if finished and record.who_else_state == "not_applicable":
@@ -88,6 +95,9 @@ def upsert_pull_request(
     record, created = _get_or_new(db, integration, f"{repo}/pr/{pr['number']}")
     merged = bool(pr.get("merged") or pr.get("merged_at"))
     closed = pr.get("state") == "closed"
+    # A merged pull request cannot be un-merged, so an unmerged copy is a late delivery.
+    if not created and (_is_stale(record, pr) or (record.evidence_type == "pull_request_merged" and not merged)):
+        return record, False
     if merged:
         record.evidence_type = "pull_request_merged"
         record.occurred_at = parse_time(pr.get("merged_at")) or utcnow()
@@ -109,6 +119,7 @@ def upsert_pull_request(
         branch=(pr.get("head") or {}).get("ref"),
         base=(pr.get("base") or {}).get("ref"),
         merged_by=_login(pr.get("merged_by")) or meta.get("merged_by"),
+        source_updated_at=pr.get("updated_at") or meta.get("source_updated_at"),
     )
     co_authors = parse_co_authors(record.description)
     if commits is not None:
@@ -171,6 +182,8 @@ def upsert_issue(
 ) -> tuple[EvidenceRecord, bool]:
     repo = integration.repo_full_name
     record, created = _get_or_new(db, integration, f"{repo}/issue/{issue['number']}")
+    if not created and _is_stale(record, issue):
+        return record, False
     closed = issue.get("state") == "closed"
     opened_by = _login(issue.get("user"))
     meta = dict(record.meta or {})
@@ -187,7 +200,11 @@ def upsert_issue(
     record.source_url = issue.get("html_url")
     record.title = (issue.get("title") or f"Issue #{issue['number']}")[:500]
     record.description = issue.get("body") or ""
-    meta.update(number=issue["number"], opened_by=opened_by)
+    meta.update(
+        number=issue["number"],
+        opened_by=opened_by,
+        source_updated_at=issue.get("updated_at") or meta.get("source_updated_at"),
+    )
     meta["co_authors"] = _merge_co_authors(meta.get("co_authors", []), parse_co_authors(record.description))
     meta.setdefault("reviewers", [])
     record.meta = meta

@@ -72,7 +72,7 @@ export function SectionHeading({ children }: { children: ReactNode }) {
 }
 
 const LABEL_STYLE: Record<string, [string, string]> = {
-  source_verified: ['GitHub recorded', 'bg-accent-soft text-accent'],
+  source_verified: ['Source verified', 'bg-accent-soft text-accent'],
   manually_submitted: ['Manually submitted', 'bg-[#eeebe5] text-ink'],
   suggested: ['Suggestion waiting', 'bg-warn-soft text-warn'],
   team_confirmed: ['Team confirmed', 'bg-accent-soft text-accent'],

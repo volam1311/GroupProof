@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type User } from '../api'
 import { Button, ErrorText, Field, Input } from '../components/ui'
 
@@ -12,8 +11,6 @@ export default function AuthPage() {
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const [params] = useSearchParams()
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -24,9 +21,8 @@ export default function AuthPage() {
         mode === 'login'
           ? await api.post<User>('/auth/login', { email, password })
           : await api.post<User>('/auth/signup', { name, email, password })
+      // App swaps to the signed-in routes, where /login forwards to ?next.
       queryClient.setQueryData(['me'], user)
-      const next = params.get('next')
-      navigate(next && next.startsWith('/') && next !== '/login' ? next : '/', { replace: true })
     } catch (err) {
       setError(err)
     } finally {

@@ -118,8 +118,9 @@ def retry_failed(project_id: int, db: DB, member: Member, tasks: BackgroundTasks
     ).all()
     for delivery in failed:
         delivery.status = "received"
-        tasks.add_task(service.process_delivery, delivery.id)
     db.commit()
+    if failed:
+        tasks.add_task(service.process_pending, integration.id)
     return {"retried": len(failed)}
 
 
@@ -163,5 +164,5 @@ async def receive_webhook(
     except IntegrityError:
         db.rollback()
         return {"status": "duplicate"}
-    tasks.add_task(service.process_delivery, delivery.id)
+    tasks.add_task(service.process_pending, integration.id)
     return {"status": "accepted"}

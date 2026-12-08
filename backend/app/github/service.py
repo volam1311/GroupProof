@@ -93,26 +93,37 @@ def apply_event(db: Session, integration: Integration, event: str, payload: dict
     return "ignored"
 
 
-def process_delivery(delivery_pk: int) -> None:
-    """Runs after the webhook response. Opens its own session so it is safe in a background task."""
+def process_pending(integration_id: int) -> None:
+    """Apply every received delivery for one repository, oldest first.
+
+    Runs after the webhook response with its own session. The integration row lock serialises
+    workers, so two deliveries for the same pull request never interleave; whichever worker gets
+    the lock drains the queue and the others find nothing left to do.
+    """
     db = db_module.SessionLocal()
     try:
-        delivery = db.get(WebhookDelivery, delivery_pk)
-        if delivery is None or delivery.status in {"processed", "ignored"}:
+        integration = db.scalar(
+            select(Integration).where(Integration.id == integration_id).with_for_update()
+        )
+        if integration is None:
             return
-        integration = db.get(Integration, delivery.integration_id)
-        try:
-            delivery.status = apply_event(db, integration, delivery.event, delivery.payload)
-            delivery.error = None
-            # The normalised record is what we keep; the raw payload is only held for retries.
-            delivery.payload = {}
-        except Exception as exc:  # recorded so the team can see and retry it
-            db.rollback()
-            delivery = db.get(WebhookDelivery, delivery_pk)
-            delivery.status = "failed"
-            delivery.error = f"{type(exc).__name__}: {exc}"[:2000]
-            log.exception("Webhook delivery %s failed", delivery.delivery_id)
-        delivery.processed_at = utcnow()
+        pending = db.scalars(
+            select(WebhookDelivery)
+            .where(WebhookDelivery.integration_id == integration_id, WebhookDelivery.status == "received")
+            .order_by(WebhookDelivery.received_at, WebhookDelivery.id)
+        ).all()
+        for delivery in pending:
+            try:
+                with db.begin_nested():
+                    delivery.status = apply_event(db, integration, delivery.event, delivery.payload)
+                delivery.error = None
+                # The normalised record is what we keep; the raw payload is only held for retries.
+                delivery.payload = {}
+            except Exception as exc:  # recorded so the team can see and retry it
+                delivery.status = "failed"
+                delivery.error = f"{type(exc).__name__}: {exc}"[:2000]
+                log.exception("Webhook delivery %s failed", delivery.delivery_id)
+            delivery.processed_at = utcnow()
         db.commit()
     finally:
         db.close()
@@ -120,6 +131,7 @@ def process_delivery(delivery_pk: int) -> None:
 
 def backfill(db: Session, integration: Integration) -> dict:
     """Pull existing pull requests, reviews, and issues. Safe to repeat."""
+    integration = db.scalar(select(Integration).where(Integration.id == integration.id).with_for_update())
     token = _token(integration)
     repo = integration.repo_full_name
     directory = MemberDirectory.for_project(db, integration.project_id)

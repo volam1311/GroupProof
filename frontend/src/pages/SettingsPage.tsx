@@ -82,19 +82,20 @@ function Team() {
       </ul>
 
       <form
-        className="mb-5 flex items-end gap-2"
+        className="flex items-end gap-2"
         onSubmit={(e: FormEvent) => {
           e.preventDefault()
           saveLogin.mutate()
         }}
       >
-        <Field label="Your GitHub account" hint="Used to match repository events to you.">
+        <Field label="Your GitHub account">
           <Input value={login} onChange={(e) => setLogin(e.target.value)} placeholder="octocat" />
         </Field>
         <Button type="submit" variant="secondary" disabled={saveLogin.isPending}>
           Save
         </Button>
       </form>
+      <p className="mt-1 mb-5 text-xs text-muted">Used to match repository events to you.</p>
       <ErrorText error={saveLogin.error} />
 
       {isOwner && (
