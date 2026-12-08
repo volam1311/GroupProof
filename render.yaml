@@ -7,14 +7,8 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
+    # The image keeps its SQLite database and generated secret key in /app/data.
     disk:
       name: groupproof-data
-      mountPath: /var/data
+      mountPath: /app/data
       sizeGB: 1
-    envVars:
-      - key: GROUPPROOF_DATABASE_URL
-        value: sqlite:////var/data/groupproof.db
-      - key: GROUPPROOF_SECRET_KEY
-        generateValue: true
-      - key: GROUPPROOF_COOKIE_SECURE
-        value: "true"

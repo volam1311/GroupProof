@@ -40,20 +40,18 @@ Vite proxies `/api` to the backend, so the session cookie stays on one origin.
 
 ## Deploy to Render
 
-`render.yaml` deploys one Docker web service from the root `Dockerfile`. The image builds the frontend and the backend serves it (`GROUPPROOF_FRONTEND_DIST`), so the app and API share one address. Data is kept in SQLite on a 1 GB persistent disk mounted at `/var/data`; migrations run each time the service starts.
+The root `Dockerfile` builds one image: the frontend is built and the backend serves it (`GROUPPROOF_FRONTEND_DIST`), so the app and API share one address. It needs no environment variables. On start, `docker-entrypoint.sh` runs migrations and, unless overridden, keeps a SQLite database and a generated secret key in `/app/data`. On Render it also marks cookies secure and takes its public address from `RENDER_EXTERNAL_URL`, so webhook URLs shown in the app are already correct.
 
-1. In Render, choose New, then Blueprint, and select this repository.
-2. Apply the blueprint. Render generates `GROUPPROOF_SECRET_KEY`; the public address comes from Render's `RENDER_EXTERNAL_URL`, so webhook URLs shown in the app are already correct.
+Either create the service from the blueprint (New, then Blueprint), which reads `render.yaml`, or create a Web Service with the Docker runtime by hand. To keep data across restarts and redeploys, attach a persistent disk mounted at `/app/data`; disks need a paid instance. Without one, the service still runs, but data and the secret key are reset on every restart, redeploy, or sleep.
 
-Persistent disks need a paid instance (`plan: starter`). To run on the free plan instead, remove the `disk` block, set `plan: free`, and point `GROUPPROOF_DATABASE_URL` at `sqlite:////tmp/groupproof.db`; data is then wiped on every restart, redeploy, or sleep. Keep `GROUPPROOF_SECRET_KEY` unchanged once set, because stored GitHub tokens and webhook secrets are encrypted with a key derived from it.
+To use PostgreSQL instead, set `GROUPPROOF_DATABASE_URL`; to fix the secret key yourself, set `GROUPPROOF_SECRET_KEY`. Keep the secret key unchanged once the app is in use, because stored GitHub tokens and webhook secrets are encrypted with a key derived from it.
 
 To try the same image locally:
 
 ```sh
 docker build -t groupproof .
-docker run -p 8000:8000 -v groupproof-data:/var/data \
-  -e GROUPPROOF_DATABASE_URL=sqlite:////var/data/groupproof.db \
-  -e GROUPPROOF_SECRET_KEY=change-me -e GROUPPROOF_PUBLIC_BASE_URL=http://localhost:8000 \
+docker run -p 8000:8000 -v groupproof-data:/app/data \
+  -e GROUPPROOF_PUBLIC_BASE_URL=http://localhost:8000 \
   -e GROUPPROOF_FRONTEND_ORIGIN=http://localhost:8000 groupproof
 ```
 
