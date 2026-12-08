@@ -44,7 +44,7 @@ def create_project(client: TestClient, **overrides) -> dict:
         "name": "CampusBite web app",
         "description": "Group assignment",
         "course": "SWE40001",
-        "deadline": "2026-12-20T23:59:00Z",
+        "deadline": "2027-06-30T23:59:00Z",
     } | overrides
     response = client.post("/api/projects", json=body)
     assert response.status_code == 201, response.text
