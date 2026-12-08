@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 
 from app import audit
 from app.deps import DB, Member
+from app.matching import suggest_for_task
 from app.models import Task
 from app.schemas import TaskIn, TaskOut, TaskPatch
 
@@ -41,6 +42,7 @@ def create_task(project_id: int, body: TaskIn, db: DB, member: Member) -> Task:
     db.add(task)
     db.flush()
     audit.record(db, project_id, "task.created", "task", task.id, member.user_id, name=name)
+    suggest_for_task(db, task)
     db.commit()
     return task
 
