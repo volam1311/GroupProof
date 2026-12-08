@@ -51,6 +51,34 @@ def create_project(client: TestClient, **overrides) -> dict:
     return response.json()
 
 
+def connect_repo(owner: TestClient, project_id: int, repo: str = "campusbite/web", **extra) -> dict:
+    body = {"repo_full_name": repo, "consent": True} | extra
+    response = owner.post(f"/api/projects/{project_id}/github", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+_delivery_counter = iter(range(1, 1_000_000))
+
+
+def send_webhook(
+    client: TestClient, integration: dict, event: str, payload: dict, delivery: str | None = None,
+    secret: str | None = None,
+):
+    import json
+
+    from app.security import github_signature
+
+    body = json.dumps(payload).encode()
+    headers = {
+        "X-GitHub-Event": event,
+        "X-GitHub-Delivery": delivery or f"delivery-{next(_delivery_counter)}",
+        "X-Hub-Signature-256": github_signature(secret or integration["webhook_secret"], body),
+        "Content-Type": "application/json",
+    }
+    return client.post(f"/api/webhooks/github/{integration['id']}", content=body, headers=headers)
+
+
 def join(owner: TestClient, member: TestClient, project_id: int) -> dict:
     invite = owner.post(f"/api/projects/{project_id}/invitations", json={}).json()
     response = member.post(f"/api/invitations/{invite['token']}/accept")
