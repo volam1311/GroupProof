@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import audit, unsettled
 from app.config import get_settings
@@ -100,14 +100,14 @@ def delete_project(project_id: int, db: DB, owner: Owner) -> None:
 
 @router.patch("/projects/{project_id}/members/me", response_model=MemberOut)
 def update_my_membership(project_id: int, body: MemberPatch, db: DB, member: Member) -> MemberOut:
-    login = (body.github_login or "").strip().lstrip("@") or None
+    login = body.github_login
     if login:
         clash = db.scalar(
             select(ProjectMember).where(
                 ProjectMember.project_id == project_id,
                 ProjectMember.id != member.id,
                 ProjectMember.active.is_(True),
-                ProjectMember.github_login.ilike(login),
+                func.lower(ProjectMember.github_login) == login.lower(),
             )
         )
         if clash:

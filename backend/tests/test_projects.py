@@ -58,6 +58,22 @@ def test_github_login_is_unique_per_project(client_factory):
     assert clash.status_code == 409
 
 
+def test_github_login_accepts_a_profile_link_and_rejects_anything_else(client_factory):
+    alex, minh = client_factory("Alex"), client_factory("Minh")
+    pid = create_project(alex)["id"]
+    join(alex, minh, pid)
+    url = f"/api/projects/{pid}/members/me"
+
+    saved = alex.patch(url, json={"github_login": " https://github.com/alex-dev/ "})
+    assert saved.json()["github_login"] == "alex-dev"
+    for bad in ("alex@uni.edu", "alex dev", "-alex", "alex--dev", "a" * 40, "%", "alex_dev"):
+        response = minh.patch(url, json={"github_login": bad})
+        assert response.status_code == 422, bad
+        assert response.json()["detail"][0]["msg"].startswith("Enter your GitHub username")
+    assert minh.patch(url, json={"github_login": "minh-n"}).status_code == 200
+    assert minh.patch(url, json={"github_login": "  "}).json()["github_login"] is None
+
+
 def test_task_labels_have_no_status(client_factory):
     alex = client_factory("Alex")
     pid = create_project(alex)["id"]

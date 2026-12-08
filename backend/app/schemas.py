@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, field_vali
 from pydantic_core import PydanticCustomError
 
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# GitHub usernames: letters, digits, and single hyphens, not at either end, at most 39 characters.
+GITHUB_LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
 
 
 class ORM(BaseModel):
@@ -93,6 +95,22 @@ class ProjectOut(BaseModel):
 
 class MemberPatch(BaseModel):
     github_login: str | None = Field(default=None, max_length=100)
+
+    @field_validator("github_login")
+    @classmethod
+    def github_username(cls, value: str | None) -> str | None:
+        """Accepts a username, @username, or a profile link, and returns the username. Blank clears it."""
+        login = (value or "").strip()
+        login = re.sub(r"^(https?://)?(www\.)?github\.com/", "", login, flags=re.IGNORECASE)
+        login = login.removesuffix("/").removeprefix("@")
+        if not login:
+            return None
+        if not GITHUB_LOGIN.fullmatch(login):
+            raise PydanticCustomError(
+                "github_login",
+                "Enter your GitHub username, such as octocat. It is shown on your GitHub profile page.",
+            )
+        return login
 
 
 class InviteIn(BaseModel):
