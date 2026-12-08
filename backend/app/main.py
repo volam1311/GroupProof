@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import auth, evidence, github, projects, tasks, timeline
+from app.routers import auth, evidence, github, projects, statement, tasks, timeline
 
 
 def create_app() -> FastAPI:
@@ -16,7 +16,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    for module in (auth, projects, tasks, github, evidence, timeline):
+    for module in (auth, projects, tasks, github, evidence, timeline, statement):
         app.include_router(module.router)
 
     @app.get("/api/health")
