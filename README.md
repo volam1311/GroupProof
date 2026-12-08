@@ -1,25 +1,92 @@
 # GroupProof
 
-A checked contribution statement for university group assignments. A team connects the repository it already uses, adds the work GitHub cannot see, answers "who else should be on this?" when a pull request or issue closes, and each member checks their own section before the team exports a Markdown statement. See [PLAN.md](PLAN.md) for the product rules.
+GroupProof helps a university group put together a contribution statement that everyone has checked before it is handed in.
 
-GroupProof never ranks people, prints counts beside names, reads diffs, or decides credit.
+The team connects the GitHub repository it already uses and adds the work GitHub cannot see, such as documents, designs, and meetings. When a pull request is merged or an issue is closed, the team answers one question: who else should be on this? Each member then writes and checks their own section, and the team exports the statement as Markdown with links back to every source.
 
-- `backend/`: FastAPI, SQLAlchemy 2, Alembic, PostgreSQL. Managed with `uv`.
-- `frontend/`: React, TypeScript, Tailwind CSS, TanStack Query (Vite).
-- `scripts/send_sample_webhook.py`: signs and sends sample GitHub webhooks to a running backend.
+GroupProof never ranks people, prints counts or percentages beside names, reads code diffs, or decides who deserves credit. A recorded event shows that something happened, not who did the work or how well. The product rules are in [PLAN.md](PLAN.md).
 
-## Run with Docker
+## How it works
+
+```mermaid
+flowchart TD
+    subgraph setup["Step 1: set up"]
+        A["Owner creates a project<br/>course, deadline, task labels"] --> B["Teammates join with an invite link"]
+        B --> C["Each member enters their GitHub username"]
+        A --> D["Owner connects the repository<br/>after the team agrees to what is collected"]
+    end
+
+    subgraph collect["Step 2: collect evidence"]
+        E["GitHub webhooks<br/>pull requests, reviews, issues"] --> G["Evidence log"]
+        F["Optional backfill with a read-only token<br/>existing history and Co-authored-by names"] --> G
+        H["Manual evidence<br/>documents, designs, meetings"] --> G
+    end
+
+    subgraph settle["Step 3: settle"]
+        I["Still to settle list"]
+        I --> J["Who else should be on this?<br/>answer or skip"]
+        I --> K["Confirm or reject suggested task labels"]
+        I --> L["Dispute a record<br/>history is kept"]
+    end
+
+    subgraph statement["Step 4: statement"]
+        M["Each member writes their own section"] --> N["Each member checks their section<br/>editing clears the check"]
+        N --> O["Export Markdown<br/>sections in name order, original links"]
+        O --> P["Snapshot saved<br/>records who had checked"]
+    end
+
+    C --> G
+    D --> E
+    D --> F
+    G --> I
+    J --> M
+    K --> M
+    L --> M
+```
+
+Every record names the GitHub account that GitHub recorded and, separately, the people the team also names. Shared work is listed under each person named on it, so no one's line is empty because someone else's account pressed merge.
+
+### What happens when GitHub sends an event
+
+```mermaid
+flowchart LR
+    A["GitHub sends a webhook"] --> B{"Signature valid?<br/>HMAC SHA-256"}
+    B -- No --> X["Rejected, 401"]
+    B -- Yes --> C{"Delivery id seen before?"}
+    C -- Yes --> Y["Ignored as a duplicate"]
+    C -- No --> D["Stored as received<br/>GitHub gets its reply"]
+    D --> E["Applied in the background,<br/>one at a time per repository,<br/>in the order received"]
+    E --> F{"Older than the stored copy?"}
+    F -- Yes --> Z["Skipped, so a record never moves backwards"]
+    F -- No --> G["Evidence record created or updated<br/>reviewers and co-authors named"]
+    G --> H["If merged or closed,<br/>the who else question opens"]
+    E -. error .-> R["Marked failed,<br/>can be retried from the app"]
+```
+
+## Project layout
+
+| Path | What it is |
+|---|---|
+| `backend/` | FastAPI, SQLAlchemy 2, and Alembic, managed with `uv`. PostgreSQL or SQLite. |
+| `frontend/` | React, TypeScript, Tailwind CSS, and TanStack Query, built with Vite. |
+| `scripts/send_sample_webhook.py` | Signs and sends sample GitHub webhooks to a running backend. |
+| `Dockerfile` | One image in which the backend also serves the built frontend. |
+| `docker-compose.yml` | PostgreSQL, backend, and frontend for local development. |
+
+## Run it
+
+### With Docker Compose
 
 ```sh
 docker compose up --build
 ```
 
-The app runs at http://localhost:5173 and the API at http://localhost:8000. Migrations run when the backend starts.
+The app opens at http://localhost:5173 and the API at http://localhost:8000. Migrations run when the backend starts.
 
-## Run locally
+### Without Docker
 
 ```sh
-# Database (once)
+# Database, once
 createuser groupproof --pwprompt   # password: groupproof
 createdb -O groupproof groupproof
 
@@ -36,38 +103,20 @@ npm install
 npm run dev
 ```
 
-Vite proxies `/api` to the backend, so the session cookie stays on one origin.
-
-## Deploy to Render
-
-The root `Dockerfile` builds one image: the frontend is built and the backend serves it (`GROUPPROOF_FRONTEND_DIST`), so the app and API share one address. It needs no environment variables. On start, `docker-entrypoint.sh` runs migrations and, unless overridden, keeps a SQLite database and a generated secret key in `/app/data`. On Render it also marks cookies secure and takes its public address from `RENDER_EXTERNAL_URL`, so webhook URLs shown in the app are already correct.
-
-Either create the service from the blueprint (New, then Blueprint), which reads `render.yaml`, or create a Web Service with the Docker runtime by hand. To keep data across restarts and redeploys, attach a persistent disk mounted at `/app/data`; disks need a paid instance. Without one, the service still runs, but data and the secret key are reset on every restart, redeploy, or sleep.
-
-To use PostgreSQL instead, set `GROUPPROOF_DATABASE_URL`; to fix the secret key yourself, set `GROUPPROOF_SECRET_KEY`. Keep the secret key unchanged once the app is in use, because stored GitHub tokens and webhook secrets are encrypted with a key derived from it.
-
-To try the same image locally:
-
-```sh
-docker build -t groupproof .
-docker run -p 8000:8000 -v groupproof-data:/app/data \
-  -e GROUPPROOF_PUBLIC_BASE_URL=http://localhost:8000 \
-  -e GROUPPROOF_FRONTEND_ORIGIN=http://localhost:8000 groupproof
-```
+Vite forwards `/api` to the backend, so the app and API share one address and the sign-in cookie works.
 
 ## Connect a GitHub repository
 
-1. In the app, open Team and repository. The project owner enters `owner/name`, reads what is collected, and confirms the team agreed.
-2. Optionally paste a fine-grained personal access token limited to that repository with read-only Contents, Pull requests, Issues, and Metadata. The token is encrypted at rest. It is needed to backfill existing history and to read `Co-authored-by` trailers on commits.
-3. On GitHub, open the repository's Settings, then Webhooks, then Add webhook. Use the payload URL and secret shown in the app, content type `application/json`, and the events Pull requests, Pull request reviews, and Issues.
+1. In the app, open Team and repository. The project owner enters the repository as `owner/name` (for example `campusbite/web`) or pastes its GitHub link, reads what is collected, and confirms the team agreed.
+2. Optionally, paste a fine-grained personal access token limited to that repository, with read-only Contents, Pull requests, Issues, and Metadata. It is stored encrypted. Without it, GroupProof only sees events from the moment the webhook is added and cannot read `Co-authored-by` names on commits.
+3. On GitHub, open the repository's Settings, then Webhooks, then Add webhook. Paste the payload URL and secret shown in the app, set the content type to `application/json`, and choose the events Pull requests, Pull request reviews, and Issues.
+4. Each member enters their GitHub username under Team and repository, so events are matched to them.
 
-GitHub has to reach the payload URL. For local development, run a tunnel to port 8000 (for example `cloudflared tunnel --url http://localhost:8000`) and set `GROUPPROOF_PUBLIC_BASE_URL` to the tunnel URL before connecting.
-
-Webhook deliveries are verified with HMAC SHA-256, de-duplicated by delivery id, and applied one at a time per repository in the order received. A copy older than what is stored never overwrites it. Failed deliveries are kept and can be retried from the app. Backfill can be repeated safely.
+GitHub has to be able to reach the payload URL. For local development, run a tunnel to port 8000 (for example `cloudflared tunnel --url http://localhost:8000`) and set `GROUPPROOF_PUBLIC_BASE_URL` to the tunnel address before connecting.
 
 ## Try it without GitHub
 
-With the backend running and a repository connected in the app, replay the PLAN.md section 11 example:
+With the backend running and a repository connected, replay the example from PLAN.md section 11:
 
 ```sh
 cd backend
@@ -75,10 +124,8 @@ uv run python ../scripts/send_sample_webhook.py \
   --url http://127.0.0.1:8000/api/webhooks/github/1 \
   --secret <secret shown in the app> \
   --repo campusbite/web \
-  --alex <alex's github login> --minh <...> --sarah <...> --james <...>
+  --alex <alex's github username> --minh <...> --sarah <...> --james <...>
 ```
-
-Members set their GitHub login under Team and repository so events are matched to them.
 
 ## Tests
 
@@ -86,15 +133,18 @@ Members set their GitHub login under Team and repository so events are matched t
 cd backend && uv run pytest
 ```
 
-`tests/test_first_slice.py` runs the nine steps of PLAN.md section 13 through the API and checks the exported Markdown: name order, both authorship sentences, both people on the corrected event, the manual test plan, the original URLs, and no counts or percentages.
+`tests/test_first_slice.py` runs the nine steps of PLAN.md section 13 through the API and checks the exported Markdown: sections in name order, both authorship sentences, both people on the corrected event, the manually added test plan, the original links, and no counts or percentages.
 
 ## Configuration
 
+All settings are environment variables, and the backend also reads `backend/.env`.
+
 | Variable | Purpose |
 |---|---|
-| `GROUPPROOF_DATABASE_URL` | SQLAlchemy URL, default local PostgreSQL |
-| `GROUPPROOF_SECRET_KEY` | Signs session cookies; also derives the encryption key if none is set |
-| `GROUPPROOF_ENCRYPTION_KEY` | Optional Fernet key for tokens and webhook secrets |
-| `GROUPPROOF_PUBLIC_BASE_URL` | Base URL GitHub uses for webhooks |
-| `GROUPPROOF_FRONTEND_ORIGIN` | Used for CORS and invite links |
-| `GROUPPROOF_COOKIE_SECURE` | Set to `true` behind HTTPS |
+| `GROUPPROOF_DATABASE_URL` | Database URL. Defaults to local PostgreSQL; `sqlite:///path` also works. |
+| `GROUPPROOF_SECRET_KEY` | Signs sign-in cookies, and derives the encryption key when none is set. Keep it unchanged once in use. |
+| `GROUPPROOF_ENCRYPTION_KEY` | Optional Fernet key for stored tokens and webhook secrets. |
+| `GROUPPROOF_PUBLIC_BASE_URL` | Address GitHub uses to reach the webhook endpoint. |
+| `GROUPPROOF_FRONTEND_ORIGIN` | Address of the app, used for invite links and CORS. |
+| `GROUPPROOF_COOKIE_SECURE` | Set to `true` when served over HTTPS. |
+| `GROUPPROOF_FRONTEND_DIST` | Folder of a built frontend for the backend to serve. Empty when Vite serves it. |
