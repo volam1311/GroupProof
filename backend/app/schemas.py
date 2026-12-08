@@ -1,6 +1,10 @@
+import re
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, field_validator
+from pydantic_core import PydanticCustomError
+
+REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 
 class ORM(BaseModel):
@@ -144,10 +148,25 @@ class TaskOut(ORM):
 # GitHub
 
 class ConnectRepoIn(BaseModel):
-    repo_full_name: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repo_full_name: str
     access_token: str | None = Field(default=None, max_length=500)
     include_issues: bool = True
     consent: bool
+
+    @field_validator("repo_full_name")
+    @classmethod
+    def owner_and_name(cls, value: str) -> str:
+        """Accepts owner/name or a pasted GitHub URL, and returns owner/name."""
+        name = value.strip()
+        name = re.sub(r"^(https?://)?(www\.)?github\.com/", "", name, flags=re.IGNORECASE)
+        name = re.sub(r"^git@github\.com:", "", name, flags=re.IGNORECASE)
+        name = name.removesuffix("/").removesuffix(".git")
+        if not REPO_NAME.fullmatch(name):
+            raise PydanticCustomError(
+                "repo_name",
+                "Enter the repository as owner/name, such as campusbite/web, or paste its GitHub link.",
+            )
+        return name
 
 
 class ConnectRepoOut(IntegrationOut):

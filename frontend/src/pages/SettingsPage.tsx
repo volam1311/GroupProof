@@ -166,8 +166,11 @@ function ConnectForm() {
           It never reads diffs, hours, or keystrokes, and nothing outside this one repository. A recorded event shows that something happened, not who did the work or how well.
         </p>
       </div>
-      <Field label="Repository" hint="owner/name, for example campusbite/web.">
-        <Input value={repo} onChange={(e) => setRepo(e.target.value)} required placeholder="owner/name" />
+      <Field
+        label="Repository"
+        hint="The account or organisation that owns it, a slash, then its name, for example campusbite/web. You can also paste the GitHub link."
+      >
+        <Input value={repo} onChange={(e) => setRepo(e.target.value)} required placeholder="owner/name or https://github.com/owner/name" />
       </Field>
       <Field
         label="Read-only access token"
