@@ -3,7 +3,7 @@ from datetime import timedelta
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from app import audit
+from app import audit, unsettled
 from app.config import get_settings
 from app.db import utcnow
 from app.deps import DB, CurrentUser, Member, Owner
@@ -52,7 +52,8 @@ def list_projects(db: DB, user: CurrentUser) -> list[ProjectSummary]:
     ).all()
     return [
         ProjectSummary(
-            id=p.id, name=p.name, course=p.course, deadline=p.deadline, role=m.role, unsettled=0
+            id=p.id, name=p.name, course=p.course, deadline=p.deadline, role=m.role,
+            unsettled=len(unsettled.compute(db, p.id)),
         )
         for p, m in rows
     ]
