@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.db import utcnow
 from app.deps import DB, CurrentUser, Member, Owner
 from app.github.identity import remap_project_actors
+from app.github.service import integration_out, project_integration
 from app.models import AuditLog, Invitation, Project, ProjectMember, User
 from app.schemas import (
     AuditOut,
@@ -37,7 +38,7 @@ def project_out(db: DB, project: Project, me: ProjectMember) -> ProjectOut:
         deadline=project.deadline,
         me=member_out(me),
         members=[member_out(m) for m in active_members(db, project.id)],
-        integration=None,
+        integration=integration_out(db, project_integration(db, project.id)),
     )
 
 
