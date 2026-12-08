@@ -37,8 +37,12 @@ function Team() {
   const [inviteUrl, setInviteUrl] = useState('')
 
   const saveLogin = useMutation({
-    mutationFn: () => api.patch(`/projects/${project.id}/members/me`, { github_login: login }),
-    onSuccess: refresh,
+    mutationFn: () =>
+      api.patch<{ github_login: string | null }>(`/projects/${project.id}/members/me`, { github_login: login }),
+    onSuccess: (data) => {
+      setLogin(data.github_login ?? '')
+      refresh()
+    },
   })
   const invite = useMutation({
     mutationFn: () => api.post<{ url: string }>(`/projects/${project.id}/invitations`, { email: inviteEmail || null }),
@@ -89,13 +93,28 @@ function Team() {
         }}
       >
         <Field label="Your GitHub account">
-          <Input value={login} onChange={(e) => setLogin(e.target.value)} placeholder="octocat" />
+          <Input
+            value={login}
+            onChange={(e) => {
+              setLogin(e.target.value)
+              saveLogin.reset()
+            }}
+            placeholder="octocat"
+            autoCapitalize="off"
+            spellCheck={false}
+          />
         </Field>
         <Button type="submit" variant="secondary" disabled={saveLogin.isPending}>
           Save
         </Button>
       </form>
-      <p className="mt-1 mb-5 text-xs text-muted">Used to match repository events to you.</p>
+      <p className="mt-1 mb-5 text-xs text-muted">
+        {saveLogin.isSuccess
+          ? login
+            ? `Saved. Repository events by @${login} are now matched to you.`
+            : 'Cleared. Repository events are no longer matched to you.'
+          : 'Your username or profile link. Used to match repository events to you.'}
+      </p>
       <ErrorText error={saveLogin.error} />
 
       {isOwner && (
