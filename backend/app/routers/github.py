@@ -3,8 +3,10 @@ import json
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from app import audit
+from app.config import get_settings
 from app.deps import DB, Member, Owner
 from app.github import service
 from app.github.client import GitHubError, make_client
@@ -16,6 +18,13 @@ from app.security import decrypt, encrypt, new_token, verify_github_signature
 router = APIRouter(prefix="/api", tags=["github"])
 
 MAX_WEBHOOK_BYTES = 5 * 1024 * 1024
+
+
+def _process_deliveries(tasks: BackgroundTasks, integration_id: int) -> None:
+    if get_settings().serverless:
+        service.process_pending(integration_id)
+    else:
+        tasks.add_task(service.process_pending, integration_id)
 
 
 def _connect_out(db: DB, integration: Integration) -> ConnectRepoOut:
@@ -120,7 +129,7 @@ def retry_failed(project_id: int, db: DB, member: Member, tasks: BackgroundTasks
         delivery.status = "received"
     db.commit()
     if failed:
-        tasks.add_task(service.process_pending, integration.id)
+        _process_deliveries(tasks, integration.id)
     return {"retried": len(failed)}
 
 
@@ -164,5 +173,5 @@ async def receive_webhook(
     except IntegrityError:
         db.rollback()
         return {"status": "duplicate"}
-    tasks.add_task(service.process_pending, integration.id)
+    await run_in_threadpool(_process_deliveries, tasks, integration.id)
     return {"status": "accepted"}
