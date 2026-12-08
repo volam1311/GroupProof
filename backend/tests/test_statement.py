@@ -45,6 +45,17 @@ def test_short_section_is_allowed_and_export_snapshots_who_checked(client_factor
     assert download.text == md
 
 
+def test_export_prints_dates_in_the_requested_timezone(client_factory):
+    alex = client_factory("Alex")
+    pid = create_project(
+        alex, starts_at="2026-11-01T00:00:00+11:00", deadline="2026-12-20T23:59:00+11:00"
+    )["id"]
+    md = alex.post(f"/api/projects/{pid}/statement/export", json={"timezone": "Australia/Melbourne"}).json()["markdown"]
+    assert "Period: 1 Nov 2026 to 20 Dec 2026" in md
+    utc = alex.post(f"/api/projects/{pid}/statement/export", json={"timezone": "Not/AZone"}).json()["markdown"]
+    assert "Period: 31 Oct 2026 to 20 Dec 2026" in utc
+
+
 def test_period_validation(client_factory):
     alex = client_factory("Alex")
     pid = create_project(alex)["id"]

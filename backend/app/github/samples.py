@@ -34,6 +34,7 @@ def pull_request(
         "merged_at": merged_at or ("2026-11-15T09:30:00Z" if merged else None),
         "closed_at": (merged_at or "2026-11-15T09:30:00Z") if closed else None,
         "created_at": created_at,
+        "updated_at": (merged_at or "2026-11-15T09:30:00Z") if closed else created_at,
         "merged_by": _user(merged_by or author) if merged else None,
         "user": _user(author),
         "head": {"ref": branch},
@@ -87,6 +88,7 @@ def issue(
         "user": _user(author),
         "created_at": created_at,
         "closed_at": closed_at or ("2026-11-18T05:00:00Z" if state == "closed" else None),
+        "updated_at": (closed_at or "2026-11-18T05:00:00Z") if state == "closed" else created_at,
     }
 
 

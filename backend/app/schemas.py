@@ -299,6 +299,11 @@ class StatementOut(BaseModel):
     unsettled: list[UnsettledItem]
 
 
+class ExportIn(BaseModel):
+    # IANA zone used to print dates, such as "Australia/Melbourne". Unknown zones fall back to UTC.
+    timezone: str | None = Field(default=None, max_length=64)
+
+
 class PeriodIn(BaseModel):
     period_start: datetime | None = None
     period_end: datetime | None = None

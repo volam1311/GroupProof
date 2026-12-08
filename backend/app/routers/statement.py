@@ -7,9 +7,9 @@ from sqlalchemy import select
 from app import audit
 from app.db import utcnow
 from app.deps import DB, Member
-from app.export_md import render
+from app.export_md import render, resolve_zone
 from app.models import StatementSnapshot
-from app.schemas import PeriodIn, SectionIn, SnapshotDetail, SnapshotOut, StatementOut
+from app.schemas import ExportIn, PeriodIn, SectionIn, SnapshotDetail, SnapshotOut, StatementOut
 from app.serializers import member_names
 from app.statement import build, get_or_create, section_for
 
@@ -89,13 +89,13 @@ def _snapshot_out(db: DB, snap: StatementSnapshot, project_id: int, detail: bool
 
 
 @router.post("/export", response_model=SnapshotDetail, status_code=status.HTTP_201_CREATED)
-def export_statement(project_id: int, db: DB, member: Member) -> SnapshotDetail:
+def export_statement(project_id: int, db: DB, member: Member, body: ExportIn | None = None) -> SnapshotDetail:
     statement = get_or_create(db, member.project)
     view = build(db, member.project, statement, None)
     now = utcnow()
     snap = StatementSnapshot(
         statement_id=statement.id,
-        markdown=render(view, now),
+        markdown=render(view, now, resolve_zone(body.timezone if body else None)),
         checked=[
             {
                 "member_id": s.member_id,

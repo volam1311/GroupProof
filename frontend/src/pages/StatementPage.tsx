@@ -6,7 +6,9 @@ import { useProject } from '../components/ProjectLayout'
 import { Button, ErrorText, EvidenceLabel, Input, Loading, Panel, SectionHeading, Textarea } from '../components/ui'
 
 function toDateInput(value: string | null): string {
-  return value ? value.slice(0, 10) : ''
+  if (!value) return ''
+  const d = new Date(value)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function MySection({ section, projectId }: { section: Section; projectId: number }) {
@@ -108,7 +110,10 @@ function Snapshots({ projectId }: { projectId: number }) {
     queryFn: () => api.get<Snapshot[]>(`/projects/${projectId}/statement/snapshots`),
   })
   const exportNow = useMutation({
-    mutationFn: () => api.post<Snapshot>(`/projects/${projectId}/statement/export`),
+    mutationFn: () =>
+      api.post<Snapshot>(`/projects/${projectId}/statement/export`, {
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
     onSuccess: (snap) => {
       setPreview(snap)
       queryClient.invalidateQueries({ queryKey: ['snapshots', projectId] })

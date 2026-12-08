@@ -143,8 +143,7 @@ export default function EvidencePage() {
                 <span>
                   <span className="font-medium">{c.name}</span>{' '}
                   <span className="text-muted">
-                    · {BASIS_TEXT[c.basis] ?? c.basis}
-                    {c.added_by && c.basis === 'team_added' ? ` by ${c.added_by}` : ''}
+                    · {c.basis === 'team_added' && c.added_by ? `Added by ${c.added_by}` : (BASIS_TEXT[c.basis] ?? c.basis)}
                   </span>
                 </span>
                 {c.basis === 'team_added' && (

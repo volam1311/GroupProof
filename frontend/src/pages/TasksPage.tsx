@@ -65,8 +65,8 @@ export default function TasksPage() {
         <Field label="Label">
           <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Write the test plan" />
         </Field>
-        <Field label="Group" hint="Optional, such as a milestone word.">
-          <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Milestone 2" />
+        <Field label="Group">
+          <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Optional, such as Milestone 2" />
         </Field>
         <Field label="Expects">
           <Select value={expects} onChange={(e) => setExpects(e.target.value as Task['expects'])}>

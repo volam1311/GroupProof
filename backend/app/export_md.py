@@ -1,7 +1,8 @@
 """Markdown export. People appear in name order, every item links to its source, GitHub items keep
 both authorship sentences, and nothing is a percentage, rank, total, or grade."""
 
-from datetime import datetime
+from datetime import datetime, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.evidence_view import TYPE_LABELS
 from app.schemas import EvidenceOut, StatementOut
@@ -14,23 +15,35 @@ LABEL_TEXT = {
     "disputed": "Correction open",
 }
 
+UTC = ZoneInfo("UTC")
 
-def _date(value: datetime | None) -> str:
-    return f"{value.day} {value:%b %Y}" if value else "not set"
+
+def resolve_zone(name: str | None) -> tzinfo:
+    try:
+        return ZoneInfo(name) if name else UTC
+    except (ZoneInfoNotFoundError, ValueError):
+        return UTC
+
+
+def _date(value: datetime | None, zone: tzinfo) -> str:
+    if not value:
+        return "not set"
+    local = value.astimezone(zone)
+    return f"{local.day} {local:%b %Y}"
 
 
 def _escape(text: str) -> str:
     return text.replace("[", "\\[").replace("]", "\\]")
 
 
-def _item(e: EvidenceOut) -> list[str]:
+def _item(e: EvidenceOut, zone: tzinfo) -> list[str]:
     title = _escape(e.title)
     link = f"[{title}]({e.source_url})" if e.source_url else title
     kind = TYPE_LABELS.get(e.evidence_type, e.evidence_type)
     if e.draft:
         kind += " (draft)"
     labels = ", ".join(LABEL_TEXT[l] for l in e.labels)
-    lines = [f"- {link}. {kind}, {_date(e.occurred_at)}. {labels}."]
+    lines = [f"- {link}. {kind}, {_date(e.occurred_at, zone)}. {labels}."]
     if e.recorded_line:
         lines.append(f"  - {e.recorded_line}")
     lines.append(f"  - {e.also_named_line}")
@@ -46,12 +59,12 @@ def _item(e: EvidenceOut) -> list[str]:
     return lines
 
 
-def render(statement: StatementOut, exported_at: datetime) -> str:
+def render(statement: StatementOut, exported_at: datetime, zone: tzinfo = UTC) -> str:
     out = [f"# Contribution statement: {statement.project_name}", ""]
     if statement.course:
         out.append(f"Course: {statement.course}  ")
-    out.append(f"Period: {_date(statement.period_start)} to {_date(statement.period_end)}  ")
-    out.append(f"Exported: {_date(exported_at)}")
+    out.append(f"Period: {_date(statement.period_start, zone)} to {_date(statement.period_end, zone)}  ")
+    out.append(f"Exported: {_date(exported_at, zone)}")
     out += [
         "",
         "> GitHub items say which account GitHub recorded and, separately, who the team also names. "
@@ -64,7 +77,7 @@ def render(statement: StatementOut, exported_at: datetime) -> str:
         "",
     ]
     for s in statement.sections:
-        status = f"checked on {_date(s.checked_at)}" if s.checked_at else "not checked yet"
+        status = f"checked on {_date(s.checked_at, zone)}" if s.checked_at else "not checked yet"
         out.append(f"- {s.name}: {status}")
     for s in statement.sections:
         out += ["", f"## {s.name}", ""]
@@ -72,7 +85,7 @@ def render(statement: StatementOut, exported_at: datetime) -> str:
         out += ["", "### Evidence", ""]
         if s.items:
             for item in s.items:
-                out += _item(item)
+                out += _item(item, zone)
         else:
             out.append("_No evidence is named in this section yet._")
     out += ["", "## Still unsettled", ""]

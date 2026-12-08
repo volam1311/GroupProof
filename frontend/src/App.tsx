@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { api, type User } from './api'
 import { Loading } from './components/ui'
 import ProjectLayout from './components/ProjectLayout'
@@ -42,6 +42,13 @@ function TopBar({ user }: { user: User }) {
   )
 }
 
+function AfterSignIn() {
+  const [params] = useSearchParams()
+  const next = params.get('next')
+  const safe = next && next.startsWith('/') && !next.startsWith('//') && next !== '/login'
+  return <Navigate to={safe ? next : '/'} replace />
+}
+
 export default function App() {
   const me = useMe()
   const location = useLocation()
@@ -69,7 +76,7 @@ export default function App() {
       <main className="mx-auto max-w-5xl px-6 py-8">
         <Routes>
           <Route path="/" element={<ProjectsPage />} />
-          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path="/login" element={<AfterSignIn />} />
           <Route path="/join/:token" element={<JoinPage />} />
           <Route path="/projects/:projectId" element={<ProjectLayout />}>
             <Route index element={<SettlePage />} />
