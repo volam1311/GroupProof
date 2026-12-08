@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: groupproof
+    runtime: docker
+    # Persistent disks need a paid instance; the free plan cannot attach one.
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    disk:
+      name: groupproof-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: GROUPPROOF_DATABASE_URL
+        value: sqlite:////var/data/groupproof.db
+      - key: GROUPPROOF_SECRET_KEY
+        generateValue: true
+      - key: GROUPPROOF_COOKIE_SECURE
+        value: "true"
