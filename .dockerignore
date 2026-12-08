@@ -1,5 +1,4 @@
 .git
-.vercel
 **/__pycache__
 **/.env
 backend/.venv
