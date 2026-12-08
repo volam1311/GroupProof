@@ -68,6 +68,23 @@ cd backend && uv export --no-dev --no-hashes --no-header --format requirements-t
 
 With `GROUPPROOF_SERVERLESS=true`, webhook deliveries are applied before GitHub gets its reply (functions stop once they respond) and database connections are not pooled between invocations. Keep the encryption key fixed once set: changing it makes stored tokens and webhook secrets unreadable. The rate limiter keeps its counts in memory, so on Vercel it only limits requests that reach the same function instance.
 
+### Deploy from GitHub Actions
+
+`.github/workflows/deploy.yml` runs the backend tests and the frontend build on every push and pull request, then deploys with the Vercel CLI: pull requests from this repository get a preview deployment, and pushes to `main` run migrations and deploy to production. Vercel's own Git deployments are turned off in `vercel.json` so each commit deploys once.
+
+1. Link the project once from your machine with `npx vercel link`; `.vercel/project.json` then holds the org and project ids.
+2. Create a token at https://vercel.com/account/tokens.
+3. Add these repository secrets on GitHub (Settings, Secrets and variables, Actions):
+
+   | Secret | Value |
+   |---|---|
+   | `VERCEL_TOKEN` | The token from step 2 |
+   | `VERCEL_ORG_ID` | `orgId` from `.vercel/project.json` |
+   | `VERCEL_PROJECT_ID` | `projectId` from `.vercel/project.json` |
+   | `MIGRATION_DATABASE_URL` | Optional. The direct (non-pooled) production database URL; when set, `alembic upgrade head` runs before each production deploy |
+
+The app's own environment variables stay in Vercel; `vercel pull` fetches them during the build.
+
 ## Connect a GitHub repository
 
 1. In the app, open Team and repository. The project owner enters `owner/name`, reads what is collected, and confirms the team agreed.
