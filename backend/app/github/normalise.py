@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.db import utcnow
 from app.github.identity import MemberDirectory, login_from_email, sync_source_contributors
+from app.matching import suggest_for_record
 from app.models import EvidenceRecord, Integration
 
 CO_AUTHOR = re.compile(r"^\s*Co-authored-by:\s*(?P<name>[^<]+?)\s*<(?P<email>[^>]+)>\s*$", re.I | re.M)
@@ -130,6 +131,7 @@ def upsert_pull_request(
     _settle_question(record, merged or closed)
     db.flush()
     sync_source_contributors(db, record, directory or MemberDirectory.for_project(db, integration.project_id))
+    suggest_for_record(db, record)
     return record, created
 
 
@@ -193,4 +195,5 @@ def upsert_issue(
     _settle_question(record, closed)
     db.flush()
     sync_source_contributors(db, record, directory or MemberDirectory.for_project(db, integration.project_id))
+    suggest_for_record(db, record)
     return record, created
